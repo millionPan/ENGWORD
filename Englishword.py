@@ -26,23 +26,19 @@ st.set_page_config(
 @st.cache_data
 def load_data():
     return pd.read_excel('./Vocabulary.xlsx')
-
 WORDS_ALL=load_data()   
-
-gv_list=WORDS_ALL['grade_volume'].drop_duplicates().tolist()
-gv_choose=['七年级上册']
-
 
 # unit_choose=['Starter', 'Unit 1', 'Unit 2']
 # n_test=20
 
 @st.cache_data
-def load_unitdata(unit):
-    WORDS=(WORDS_ALL.loc[lambda x :x['grade_volume'].isin(gv_choose)]
+def load_unitdata(gv,unit):
+    WORDS=(WORDS_ALL.loc[lambda x :x['grade_volume'].isin(gv)]
            .loc[lambda x :x['unit'].isin(unit)])
     return WORDS
 
-
+if "current_gv" not in st.session_state:
+    st.session_state.current_gv = '测试'
 if "current_unit" not in st.session_state:
     st.session_state.current_unit = 'test'
 if "selected_voice" not in st.session_state:
@@ -124,10 +120,14 @@ current_voice_name = voice_id_to_name.get(
 )
 
 
-unitlist=WORDS_ALL.loc[lambda x :x['grade_volume'].isin(gv_choose)]['unit'].drop_duplicates().tolist()
+
 with st.sidebar:
     st.header("⚙️ 设置")
-    selected_unit= st.multiselect("选择单元：", unitlist,key="unit_selector",default=['test'])#,index=unitlist.index(st.session_state.key_unit)
+    gv_list=WORDS_ALL['grade_volume'].drop_duplicates().tolist()
+    selected_gv= st.multiselect("选择年级：", gv_list,key="gv_selector",default=['测试'])#['七年级上册']
+    unitlist=WORDS_ALL.loc[lambda x :x['grade_volume'].isin(selected_gv)]['unit'].drop_duplicates().tolist()
+    # st.write(unitlist[0])
+    selected_unit= st.multiselect("选择单元：", unitlist,key="unit_selector")#,index=unitlist.index(st.session_state.key_unit)
     selected_name = st.selectbox(
         "选择朗读音色",
         options=voice_names,
@@ -135,15 +135,18 @@ with st.sidebar:
         key="voice_selector"
     )
     st.session_state.selected_voice = VOICE_OPTIONS[selected_name]
+
+
 # 单元变化时重置播放状态
-if selected_unit != st.session_state.current_unit:
+if ((selected_unit != st.session_state.current_unit)|(selected_gv != st.session_state.current_gv)):
     st.session_state.current_unit = selected_unit
+    st.session_state.current_gv = selected_gv
     st.session_state.playing_word = None
     st.rerun()
 
-if st.session_state.current_unit:
+if (st.session_state.current_unit) and (st.session_state.current_gv):
     # 获取当前单元单词列表
-    word_sldf = load_unitdata(unit=st.session_state.unit_selector)
+    word_sldf = load_unitdata(gv=st.session_state.current_gv,unit=st.session_state.current_unit)
     
     tab_learn, tab_exam = st.tabs(["📚 学习模式", "📝 考核模式"])
     with tab_learn:
@@ -152,6 +155,7 @@ if st.session_state.current_unit:
         col2_pronunciation_panel(word_sldf,voice=st.session_state.selected_voice,tabtype='learn')
         
     with tab_exam:
+        st.write(f'学习模式中共有{len(word_sldf)}个单词')
         # 行为：切换声音/点朗读时局部独立刷新；切换单元时跟随全局刷新
         # --------------------------
         n_test= st.selectbox( "选择朗读音色",options=[1,15,20,25,30],index=0)
